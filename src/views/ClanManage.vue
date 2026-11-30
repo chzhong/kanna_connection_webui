@@ -20,6 +20,7 @@ import FootInfo from "@/components/FootInfo.vue";
 import { show_notice } from "@/globals/until";
 import {
   get_group_analytics_api,
+  get_group_challenges_api,
   get_group_kpi_api,
   get_group_management_api,
   get_group_member_role_api,
@@ -65,6 +66,7 @@ const groupPinnedId = ref(Number(route.query.group || 0));
 const contentLoading = ref(false);
 const actionLoading = ref("");
 const bossNoticeSaving = ref(false);
+const recoveryNoticeSaving = ref(false);
 const memberSearch = ref("");
 const management = ref<ClanManagementResponse | null>(null);
 const operations = ref<ClanOperationsResponse | null>(null);
@@ -78,6 +80,13 @@ let contentRequestId = 0;
 const GROUP_PAGE_SIZE = 20;
 const bossNoticeNames = [
   "手动", "需要通知时", "阶段切换", "D面新周目", "D面首领击杀", "新周目", "首领击杀",
+];
+const recoveryStatusNames = [
+  "不通报", "通报D面状态变化", "通报D面状态", "通报状态变化", "通报状态",
+];
+const recoveryDetailNames = [
+  "不通报", "通报出刀概要", "通报出刀详细（合并转发）",
+  "通报出刀详细（整合为单条消息）", "通报出刀详细（逐一发送）",
 ];
 
 const currentGroup = computed(
@@ -400,6 +409,29 @@ async function setBossNoticeLevel(level: number) {
   }
 }
 
+async function setRecoveryNotice(kind: "status" | "detail", mode: number) {
+  const groupId = selectedGroupId.value;
+  if (!groupId || !operations.value?.can_operate || recoveryNoticeSaving.value) return;
+  recoveryNoticeSaving.value = true;
+  try {
+    const { data } = await axios.put<{ message: string }>(
+      get_group_monitor_api(groupId, "recovery-notice"),
+      kind === "status" ? { status_mode: mode } : { detail_mode: mode },
+      { withCredentials: true }
+    );
+    if (selectedGroupId.value === groupId && activeTab.value === "operations" && operations.value) {
+      if (kind === "status") operations.value.recovery_status_mode = mode;
+      else operations.value.recovery_detail_mode = mode;
+      await loadCurrentTab();
+    }
+    show_notice(data.message, "success");
+  } catch (error) {
+    handleError(error, "恢复监控通报设置失败");
+  } finally {
+    recoveryNoticeSaving.value = false;
+  }
+}
+
 async function urgeMembers() {
   if (!selectedGroupId.value) return;
   await ElMessageBox.confirm(
@@ -444,6 +476,32 @@ async function clearNotices(type?: number) {
     await loadCurrentTab();
   } catch (error) {
     handleError(error, "清理失败");
+  } finally {
+    actionLoading.value = "";
+  }
+}
+
+async function clearChallenges() {
+  const groupId = selectedGroupId.value;
+  if (!groupId) return;
+  try {
+    await ElMessageBox.confirm(
+      "会清除本群所有正在挑战的计时记录，不会代报 SL，也不会修改战报。",
+      "清空正在挑战记录",
+      { type: "warning" }
+    );
+  } catch {
+    return;
+  }
+  actionLoading.value = "clear-challenges";
+  try {
+    const response = await axios.delete(get_group_challenges_api(groupId), {
+      withCredentials: true,
+    });
+    show_notice(response.data.message, "success");
+    if (selectedGroupId.value === groupId) await loadCurrentTab();
+  } catch (error) {
+    handleError(error, "清空挑战记录失败");
   } finally {
     actionLoading.value = "";
   }
@@ -819,6 +877,28 @@ onBeforeUnmount(() => {
                     }}
                   </span>
                 </div>
+                <div
+                  v-if="operations.recovery_status_mode !== undefined && operations.recovery_detail_mode !== undefined"
+                  class="recovery-notice-controls"
+                >
+                  <span>恢复监控后</span>
+                  <el-select
+                    :model-value="operations.recovery_status_mode"
+                    aria-label="恢复监控后：首领状态"
+                    :disabled="!operations.can_operate || recoveryNoticeSaving"
+                    @change="(mode: number) => setRecoveryNotice('status', mode)"
+                  >
+                    <el-option v-for="(name, mode) in recoveryStatusNames" :key="mode" :label="name" :value="mode" />
+                  </el-select>
+                  <el-select
+                    :model-value="operations.recovery_detail_mode"
+                    aria-label="恢复监控后：出刀通报"
+                    :disabled="!operations.can_operate || recoveryNoticeSaving"
+                    @change="(mode: number) => setRecoveryNotice('detail', mode)"
+                  >
+                    <el-option v-for="(name, mode) in recoveryDetailNames" :key="mode" :label="name" :value="mode" />
+                  </el-select>
+                </div>
                 <div class="panel-actions monitor-actions">
                   <label v-if="operations.boss_notice_level !== undefined" class="boss-notice-control">
                     <span>首领通报</span>
@@ -876,6 +956,14 @@ onBeforeUnmount(() => {
                     :loading="actionLoading === 'clear'"
                     @click="clearNotices()"
                     >清空预约/申请/挂树</el-button
+                  ><el-button
+                    v-if="operations.challenge_count !== undefined"
+                    type="danger"
+                    plain
+                    :disabled="!operations.can_operate"
+                    :loading="actionLoading === 'clear-challenges'"
+                    @click="clearChallenges"
+                    >清空正在挑战记录</el-button
                   ><el-button
                     @click="router.push(`/${selectedGroupId}/noticetable`)"
                     >查看通知表</el-button
@@ -1457,6 +1545,20 @@ onBeforeUnmount(() => {
   min-width: 0;
   overflow-wrap: anywhere;
   text-align: right;
+}
+.recovery-notice-controls {
+  display: grid;
+  grid-template-columns: auto repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: #697187;
+  font-size: 12px;
+}
+@media (max-width: 700px) {
+  .recovery-notice-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .panel-actions {
   justify-content: flex-end;

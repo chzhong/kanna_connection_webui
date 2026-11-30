@@ -47,12 +47,20 @@ export interface SpecialNoticeForm {
   lap: number;
   user_id: number;
 }
+export interface ChallengeEntry {
+  id: string;
+  boss: number;
+  lap: number;
+  time: number;
+}
 export interface NoticeCounter {
   user_id: string;
   priority: number;
   subscribe: SpecialNotice[];
   apply: SpecialNotice[];
   tree: SpecialNotice[];
+  challenges?: ChallengeEntry[];
+  can_clear_challenges?: boolean;
 }
 export interface SpecialNotice {
   user_id: number;
@@ -327,12 +335,15 @@ export interface ClanOperationsResponse {
   role_level: number;
   can_operate: boolean;
   boss_notice_level?: number;
+  recovery_status_mode?: number;
+  recovery_detail_mode?: number;
   monitor: MonitorStateInfo;
   accounts: OperationAccountInfo[];
   kpis: KpiInfo[];
   subscribe_count: number;
   apply_count: number;
   tree_count: number;
+  challenge_count?: number;
 }
 
 export interface AnalyticsMemberInfo {

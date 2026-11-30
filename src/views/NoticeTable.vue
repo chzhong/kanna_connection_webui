@@ -4,13 +4,16 @@ import FootInfo from "@/components/FootInfo.vue";
 import SideMenu from "@/components/SideMenu.vue";
 import { useRoute, useRouter } from "vue-router";
 import axios, { AxiosError, type AxiosResponse } from "axios";
+import { ElMessageBox } from "element-plus";
 import {
   delete_notice_api_special,
+  get_group_challenges_api,
   get_notice_renew_api,
   get_notice_table,
 } from "@/globals/api";
 import { show_notice, format_date } from "@/globals/until";
 import type {
+  ChallengeEntry,
   NoticeCounter,
   SpecialNotice,
   SpecialNoticeForm,
@@ -20,6 +23,17 @@ const route = useRoute();
 const router = useRouter();
 const group_id = route.params.group_id as string;
 const notice_type = ref(0);
+const clearingChallenge = ref<string | null>(null);
+const challengeTime = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
 
 const form: SpecialNoticeForm = reactive({
   group_id: group_id,
@@ -63,6 +77,41 @@ const notice_delete = (index: number, row: SpecialNotice) => {
     })
     .catch((error: Error | AxiosError) => api_error_handle(error));
 };
+
+async function clearChallenge(row: ChallengeEntry) {
+  try {
+    await ElMessageBox.confirm(
+      `清除 ${row.lap} 周目 ${row.boss} 王这条挑战计时？不会代报 SL 或修改战报。`,
+      "清除挑战记录",
+      { type: "warning" }
+    );
+  } catch {
+    return;
+  }
+  clearingChallenge.value = row.id;
+  const removeRow = () => {
+    data.value.challenges = data.value.challenges?.filter(
+      (entry) => entry.id !== row.id
+    );
+  };
+  try {
+    const response = await axios.delete(get_group_challenges_api(group_id), {
+      withCredentials: true,
+      params: { entry_id: row.id },
+    });
+    removeRow();
+    show_notice(response.data.message, "success");
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 404) {
+      removeRow();
+      show_notice("这条挑战记录已结束或清除");
+    } else if (error instanceof Error) {
+      api_error_handle(error);
+    }
+  } finally {
+    clearingChallenge.value = null;
+  }
+}
 
 function change_table(type: string) {
   if (type == "subscribe") {
@@ -234,6 +283,38 @@ initEventSource();
             </el-table-column>
           </el-table>
         </el-card>
+        <el-card v-if="data.challenges" class="challenge-card">
+          <template #header>
+            <span class="font-style">正在挑战</span>
+            <span class="challenge-hint">
+              游戏只提供挑战人数，不显示玩家身份。清除记录不等于报 SL。
+            </span>
+          </template>
+          <el-table :data="data.challenges" row-key="id" border empty-text="暂无正在挑战的记录">
+            <el-table-column label="挑战目标">
+              <template #default="{ row }">
+                <el-tag>{{ row.lap }} 周目 {{ row.boss }} 王</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="进刀时间（北京时间）" min-width="165">
+              <template #default="{ row }">
+                {{ challengeTime.format(row.time * 1000) }}
+              </template>
+            </el-table-column>
+            <el-table-column v-if="data.can_clear_challenges" label="操作" width="100">
+              <template #default="{ row }">
+                <el-button
+                  size="small"
+                  type="danger"
+                  plain
+                  :disabled="clearingChallenge !== null && clearingChallenge !== row.id"
+                  :loading="clearingChallenge === row.id"
+                  @click="clearChallenge(row)"
+                >清除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
       </el-scrollbar>
     </el-main>
     <FootInfo></FootInfo>
@@ -248,6 +329,15 @@ initEventSource();
 .notice-scrollbar {
   padding: 20px;
   height: calc(100vh - 115px);
+}
+.challenge-card {
+  margin-top: 16px;
+}
+.challenge-hint {
+  display: block;
+  margin: 6px 5px 0;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
 }
 .dash-broad-side {
   padding: 20px;

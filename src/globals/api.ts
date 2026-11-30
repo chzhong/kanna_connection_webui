@@ -58,7 +58,7 @@ export function get_group_operations_api(groupId: string | number) {
 
 export function get_group_monitor_api(
   groupId: string | number,
-  action: "start" | "stop" | "boss-notice"
+  action: "start" | "stop" | "boss-notice" | "recovery-notice"
 ) {
   return `${groups_api}/${groupId}/monitor/${action}`;
 }
@@ -69,6 +69,10 @@ export function get_group_urge_api(groupId: string | number) {
 
 export function get_group_notices_api(groupId: string | number) {
   return `${groups_api}/${groupId}/notices`;
+}
+
+export function get_group_challenges_api(groupId: string | number) {
+  return `${groups_api}/${groupId}/challenges`;
 }
 
 export function get_group_kpi_api(
