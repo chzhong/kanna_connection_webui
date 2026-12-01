@@ -25,6 +25,7 @@ import {
   get_group_challenges_api,
   get_group_kpi_api,
   get_group_management_api,
+  get_group_member_links_api,
   get_group_member_role_api,
   get_group_monitor_api,
   get_group_notices_api,
@@ -40,13 +41,14 @@ import {
   monitorAccountKey,
   monitorAccountLabel,
   monitorSelection,
-  platformName,
 } from "@/globals/clan-display";
 import type {
   ClanAnalyticsResponse,
   ClanManagementResponse,
   ClanMemberInfo,
   ClanOperationsResponse,
+  ClanPlayer,
+  ClanPlayerLinkOptions,
   GroupListResponse,
   GroupSummary,
 } from "@/globals/apimodels";
@@ -75,6 +77,15 @@ const operations = ref<ClanOperationsResponse | null>(null);
 const analytics = ref<ClanAnalyticsResponse | null>(null);
 const preferredMonitorByGroup = ref<Record<number, string>>({});
 const kpiForm = ref({ pcrid: "", bonus: 0 });
+const linkEditor = ref<{
+  groupId: number;
+  member: ClanMemberInfo;
+  options: ClanPlayerLinkOptions | null;
+  add: string[];
+  remove: string[];
+  loading: boolean;
+  saving: boolean;
+} | null>(null);
 let refreshTimer: number | null = null;
 let groupSearchTimer: number | null = null;
 let groupRequestId = 0;
@@ -101,7 +112,8 @@ const filteredMembers = computed(() => {
   const keyword = memberSearch.value.trim().toLowerCase();
   if (!keyword) return management.value?.members || [];
   return (management.value?.members || []).filter((member) =>
-    [member.user_id, member.nickname, member.card, member.game_name]
+    [member.user_id, member.nickname, member.card, member.game_name,
+      ...(member.pcr_links ?? []).flatMap(link => [link.name, link.viewer_id])]
       .join(" ")
       .toLowerCase()
       .includes(keyword)
@@ -341,6 +353,65 @@ function memberRoleRestriction(member: ClanMemberInfo) {
   if (member.role === "董事长") return "董事长身份由机器人配置决定";
   if (member.role === "经理") return "经理身份由 QQ 群主身份决定";
   return "QQ群管理员权限请在 QQ 群中调整";
+}
+
+function memberLabel(member: ClanMemberInfo) {
+  return member.card || member.nickname || member.game_name || String(member.user_id);
+}
+
+function playerLabel(player: ClanPlayer) {
+  return `${player.name || "游戏号"} · UID ${player.viewer_id}`;
+}
+
+async function editMemberLinks(member: ClanMemberInfo) {
+  if (!selectedGroupId.value || !member.can_edit_pcr_links) return;
+  linkEditor.value = {
+    groupId: selectedGroupId.value, member, options: null,
+    add: [], remove: [], loading: true, saving: false,
+  };
+  const editor = linkEditor.value;
+  try {
+    const { data } = await axios.get<ClanPlayerLinkOptions>(
+      get_group_member_links_api(editor.groupId, member.user_id), { withCredentials: true }
+    );
+    editor.options = data;
+  } catch (error) {
+    handleError(error, "关联名单加载失败");
+  } finally {
+    editor.loading = false;
+  }
+}
+
+function toggleUnlink(uid: string) {
+  const editor = linkEditor.value;
+  if (!editor) return;
+  editor.remove = editor.remove.includes(uid)
+    ? editor.remove.filter(id => id !== uid) : [...editor.remove, uid];
+}
+
+function updateLinkDialog(visible: boolean) {
+  if (!visible && !linkEditor.value?.saving) linkEditor.value = null;
+}
+
+async function saveMemberLinks() {
+  const editor = linkEditor.value;
+  if (!editor?.options || editor.saving || (!editor.add.length && !editor.remove.length)) return;
+  editor.saving = true;
+  try {
+    const { data } = await axios.patch(
+      get_group_member_links_api(editor.groupId, editor.member.user_id),
+      { add: editor.add, remove: editor.remove }, { withCredentials: true }
+    );
+    show_notice(data.message, "success");
+    if (linkEditor.value === editor) linkEditor.value = null;
+    if (editor.groupId === selectedGroupId.value && activeTab.value === "members") {
+      await loadCurrentTab();
+    }
+  } catch (error) {
+    handleError(error, "游戏号关联保存失败");
+  } finally {
+    editor.saving = false;
+  }
 }
 
 async function startMonitor() {
@@ -746,7 +817,7 @@ onBeforeUnmount(() => {
                   v-model="memberSearch"
                   :prefix-icon="Search"
                   clearable
-                  placeholder="搜索QQ、群名片或游戏名"
+                  placeholder="搜索 QQ、群名片、游戏昵称或 UID"
                 /><el-button
                   v-if="management.can_manage_roles"
                   :icon="Refresh"
@@ -769,26 +840,27 @@ onBeforeUnmount(() => {
                   :clickable="false"
                 />
                 <div class="member-main">
-                  <strong>{{
-                    member.card ||
-                    member.nickname ||
-                    member.game_name ||
-                    member.user_id
-                  }}</strong
-                  ><small
-                    >QQ {{ member.user_id }} ·
-                    {{ member.game_name || "未绑定PCR" }}</small
-                  ><span
-                    >{{ member.platform === null ? "未绑定" : platformName(member.platform)
-                    }}<template v-if="member.viewer_id">
-                      · {{ member.viewer_id }}</template
-                    ></span
-                  >
+                  <strong>{{ memberLabel(member) }}</strong>
+                  <small>QQ {{ member.user_id }}</small>
                 </div>
-                <div class="member-battle">
-                  <strong>{{ member.dao_count }}</strong
-                  ><small>当期刀数</small
-                  ><span>{{ formatTime(member.last_dao_time) }}</span>
+                <div class="member-pcr">
+                  <template v-if="member.pcr_links?.length">
+                    <div v-for="link in member.pcr_links" :key="link.viewer_id" class="member-pcr-entry">
+                      <div>
+                        <strong>{{ link.name || '游戏号' }}</strong>
+                        <el-tag size="small" :type="link.source === 'login' ? 'success' : 'info'">
+                          {{ link.source === 'login' ? '登录绑定' : '本群关联' }}
+                        </el-tag>
+                      </div>
+                      <small>UID {{ link.viewer_id }} · 当期 {{ link.dao_count }} 刀</small>
+                      <small v-if="link.last_dao_time">末次出刀 {{ formatTime(link.last_dao_time) }}</small>
+                    </div>
+                  </template>
+                  <div v-else-if="!member.pcr_links && member.viewer_id" class="member-pcr-entry">
+                    <strong>{{ member.game_name || '游戏号' }}</strong>
+                    <small>UID {{ member.viewer_id }} · 当期 {{ member.dao_count }} 刀</small>
+                  </div>
+                  <small v-else>未关联游戏号</small>
                 </div>
                 <div class="member-role">
                   <el-tag :type="roleTag(member.role)">{{ member.role }}</el-tag
@@ -802,6 +874,9 @@ onBeforeUnmount(() => {
                   }}</small>
                 </div>
                 <div class="member-actions">
+                  <el-button v-if="member.can_edit_pcr_links" type="primary" plain @click="editMemberLinks(member)">
+                    编辑游戏号
+                  </el-button>
                   <el-button
                     v-if="management.can_manage_roles && member.role === '员工'"
                     type="success"
@@ -1169,9 +1244,50 @@ onBeforeUnmount(() => {
         </div>
       </section>
       <section v-else class="workspace empty-workspace">
-        <el-empty description="请选择一个公会" />
+        <el-empty description="请选择一个公会。没有可选公会时，在已启用的公会群发送「绑定本群公会」。" />
       </section>
     </main>
+    <el-dialog
+      :model-value="linkEditor !== null"
+      title="编辑本群关联游戏号"
+      width="min(540px, 94vw)"
+      :show-close="!linkEditor?.saving"
+      :close-on-click-modal="!linkEditor?.saving"
+      :close-on-press-escape="!linkEditor?.saving"
+      @update:model-value="updateLinkDialog"
+    >
+      <template v-if="linkEditor">
+        <strong>{{ memberLabel(linkEditor.member) }} · QQ {{ linkEditor.member.user_id }}</strong>
+        <p>手工关联仅用于本群战报。登录绑定请到「PCR账号」管理。</p>
+        <p v-if="linkEditor.loading">正在加载本群游戏名单…</p>
+        <p v-else-if="!linkEditor.options">名单未能加载，请关闭后重试。</p>
+        <template v-else>
+          <div v-for="link in linkEditor.options.links" :key="link.viewer_id" class="link-editor-row">
+            <span>{{ playerLabel(link) }}</span>
+            <el-tag size="small" :type="link.source === 'login' ? 'success' : 'info'">
+              {{ link.source === 'login' ? '登录绑定' : '本群关联' }}
+            </el-tag>
+            <el-button v-if="link.manual" type="danger" size="small" plain
+              :disabled="linkEditor.saving" @click="toggleUnlink(link.viewer_id)">
+              {{ linkEditor.remove.includes(link.viewer_id) ? '撤销移除' : '移除手工关联' }}
+            </el-button>
+          </div>
+          <el-select v-model="linkEditor.add" class="link-editor-select" multiple filterable
+            aria-label="添加游戏号" placeholder="按游戏昵称或 UID 搜索"
+            :disabled="linkEditor.saving" no-data-text="暂无可添加的本群游戏号">
+            <el-option v-for="player in linkEditor.options.candidates" :key="player.viewer_id"
+              :value="player.viewer_id"
+              :label="playerLabel(player) + (player.recommended ? '（同名推荐）' : '')" />
+          </el-select>
+        </template>
+      </template>
+      <template #footer>
+        <el-button :disabled="linkEditor?.saving" @click="linkEditor = null">取消</el-button>
+        <el-button type="primary" :loading="linkEditor?.saving"
+          :disabled="!linkEditor?.options || (!linkEditor.add.length && !linkEditor.remove.length)"
+          @click="saveMemberLinks">保存关联</el-button>
+      </template>
+    </el-dialog>
     <FootInfo />
   </div>
 </template>
@@ -1473,7 +1589,7 @@ onBeforeUnmount(() => {
 }
 .member-card {
   display: grid;
-  grid-template-columns: 54px minmax(0, 1fr) 150px 110px 112px;
+  grid-template-columns: 54px minmax(0, 0.8fr) minmax(154px, 1.2fr) 104px 112px;
   align-items: center;
   gap: 15px;
   padding: 14px 16px;
@@ -1496,20 +1612,41 @@ onBeforeUnmount(() => {
     font-size: 12px;
   }
 }
-.member-battle {
-  strong,
-  small,
-  span {
+.member-pcr {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  small {
     display: block;
+    color: #758097;
+    font-size: 12px;
   }
-  strong {
-    font-size: 20px;
+}
+.member-pcr-entry {
+  display: grid;
+  gap: 2px;
+  > div {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
   }
-  small,
-  span {
-    color: #969dae;
-    font-size: 11px;
+}
+.link-editor-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #edf0f5;
+  .el-button {
+    margin-left: auto;
   }
+}
+.link-editor-select {
+  width: 100%;
+  margin-top: 14px;
 }
 .member-role {
   display: flex;
@@ -1522,9 +1659,12 @@ onBeforeUnmount(() => {
 }
 .member-actions {
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
   .el-button {
     width: 104px;
+    margin-left: 0;
   }
 }
 .member-action-disabled {
@@ -1848,12 +1988,6 @@ onBeforeUnmount(() => {
     width: 100%;
     margin-right: 0;
   }
-  .member-card {
-    grid-template-columns: 54px minmax(0, 1fr) 110px 112px;
-  }
-  .member-battle {
-    display: none;
-  }
   .operation-grid,
   .analytics-grid,
   .lower {
@@ -1891,6 +2025,10 @@ onBeforeUnmount(() => {
   }
   .member-main {
     grid-column: 2 / -1;
+  }
+  .member-pcr {
+    grid-column: 2 / -1;
+    grid-row: 2;
   }
   .member-role {
     grid-column: 2;

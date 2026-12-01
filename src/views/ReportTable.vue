@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from "vue";
+import { computed, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import FootInfo from "@/components/FootInfo.vue";
 import SideMenu from "@/components/SideMenu.vue";
@@ -34,11 +34,27 @@ var data = ref<ReportInfo>({
 
 type ReportTab = "all" | "detail" | "me";
 const table_type = ref<ReportTab>("all");
-const table_data = computed(() => data.value[table_type.value]);
-const show_edit = computed(() => table_type.value === "me" ||
-  (table_type.value === "detail" && data.value.can_correct_all === true));
+const selectedPlayer = ref("");
+watch(() => data.value.linked_players, (players) => {
+  if (selectedPlayer.value && !players?.some(player => player.viewer_id === selectedPlayer.value)) {
+    selectedPlayer.value = "";
+  }
+});
+const my_rows = computed(() => selectedPlayer.value
+  ? data.value.me.filter(row => row.viewer_id === selectedPlayer.value) : data.value.me);
+const table_data = computed(() => table_type.value === "me" ? my_rows.value : data.value[table_type.value]);
+const show_edit = computed(() => table_type.value === "me"
+  ? my_rows.value.some(row => row.can_correct ?? true)
+  : table_type.value === "detail" && data.value.can_correct_all === true);
+const empty_text = computed(() => {
+  if (table_type.value === "all") return "暂无公会战报";
+  if (table_type.value === "me" && data.value.linked_players?.length === 0) {
+    return "尚未关联本群游戏号，请到公会管理台「成员与权限」关联";
+  }
+  return "暂无出刀记录";
+});
 const date_filter = computed(() => {
-  const rows = table_type.value === "me" ? data.value.me : data.value.detail;
+  const rows = table_type.value === "me" ? my_rows.value : data.value.detail;
   const days = new Set(rows.map((row) => getBattleDay(row.date)));
   days.delete("—");
   return [...days].sort().reverse().map((day) => ({ text: day, value: day }));
@@ -167,6 +183,12 @@ initEventSource();
             <div class="report-meta">
               <span>共 {{ table_data.length }} {{ table_type === 'all' ? '名成员' : '条记录' }}</span>
               <span v-if="table_type !== 'all'">北京时间 · 05:00 换日</span>
+              <el-select v-if="table_type === 'me' && data.linked_players?.length"
+                v-model="selectedPlayer" class="report-player-select" size="small" aria-label="按游戏号查看">
+                <el-option label="全部关联游戏号" value="" />
+                <el-option v-for="player in data.linked_players" :key="player.viewer_id"
+                  :label="`${player.name || '游戏号'} · UID ${player.viewer_id}`" :value="player.viewer_id" />
+              </el-select>
             </div>
           </template>
 
@@ -174,7 +196,7 @@ initEventSource();
             :data="table_data"
             class="report-table"
             table-layout="fixed"
-            :empty-text="table_type === 'all' ? '暂无公会战报' : '暂无出刀记录'"
+            :empty-text="empty_text"
           >
             <el-table-column
               label="排名"
@@ -198,6 +220,13 @@ initEventSource();
                   <span class="report-clock">{{ formatReportTimestamp(scope.row.date).time }}</span>
                   <span class="report-date">{{ formatReportTimestamp(scope.row.date).date }}</span>
                 </div>
+              </template>
+            </el-table-column>
+            <el-table-column v-if="table_type === 'me' && data.linked_players?.length && !selectedPlayer"
+              label="游戏号" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }">
+                <span class="report-player">{{ row.name || '游戏号' }}</span>
+                <small class="report-player-id">UID {{ row.viewer_id }}</small>
               </template>
             </el-table-column>
             <el-table-column
@@ -289,6 +318,7 @@ initEventSource();
             <el-table-column label="操作" v-if="show_edit" min-width="72" align="center">
               <template #default="scope">
                 <el-button
+                  v-if="table_type !== 'me' || scope.row.can_correct !== false"
                   type="primary"
                   :icon="Edit"
                   size="small"
@@ -352,6 +382,14 @@ initEventSource();
   flex-wrap: wrap;
   color: #56657c;
   font-size: 13px;
+}
+.report-player-select {
+  width: min(270px, 100%);
+}
+.report-player-id {
+  display: block;
+  color: #56657c;
+  white-space: nowrap;
 }
 .report-table {
   width: 100%;

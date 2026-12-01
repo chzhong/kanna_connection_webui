@@ -52,6 +52,10 @@ export function get_group_member_role_api(
   return `${groups_api}/${groupId}/members/${userId}/role`;
 }
 
+export function get_group_member_links_api(groupId: number, userId: number) {
+  return `${groups_api}/${groupId}/members/${userId}/pcr-links`;
+}
+
 export function get_group_operations_api(groupId: string | number) {
   return `${groups_api}/${groupId}/operations`;
 }

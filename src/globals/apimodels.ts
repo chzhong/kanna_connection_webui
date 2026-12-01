@@ -76,6 +76,7 @@ export interface ReportInfo {
   all: UserGeneral[];
   detail: DaoDetial[];
   me: MeReport[];
+  linked_players?: ClanPlayerLink[];
 }
 interface UserGeneral {
   name: string;
@@ -96,6 +97,9 @@ export interface DaoDetial {
   lap: number;
 }
 export interface MeReport {
+  name?: string;
+  viewer_id?: string;
+  can_correct?: boolean;
   dao: number;
   damage: number;
   score: number;
@@ -285,6 +289,23 @@ export interface GroupListResponse {
   has_more: boolean;
 }
 
+export interface ClanPlayer {
+  viewer_id: string;
+  name: string;
+  dao_count: number;
+  last_dao_time: number;
+}
+
+export interface ClanPlayerLink extends ClanPlayer {
+  source: "login" | "group";
+  manual: boolean;
+}
+
+export interface ClanPlayerLinkOptions {
+  links: ClanPlayerLink[];
+  candidates: (ClanPlayer & { recommended: boolean })[];
+}
+
 export interface ClanMemberInfo {
   user_id: number;
   nickname: string;
@@ -300,6 +321,8 @@ export interface ClanMemberInfo {
   platform: number | null;
   dao_count: number;
   last_dao_time: number;
+  pcr_links?: ClanPlayerLink[];
+  can_edit_pcr_links?: boolean;
 }
 
 export interface ClanManagementResponse {
