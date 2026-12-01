@@ -69,6 +69,8 @@ const groupHasMore = ref(false);
 const groupPinnedId = ref(Number(route.query.group || 0));
 const contentLoading = ref(false);
 const actionLoading = ref("");
+const urgeDialogGroup = ref<number | null>(null);
+const urgeMention = ref(false);
 const bossNoticeSaving = ref(false);
 const recoveryNoticeSaving = ref(false);
 const memberSearch = ref("");
@@ -512,23 +514,28 @@ async function setRecoveryNotice(kind: "status" | "detail", mode: number) {
   }
 }
 
-async function urgeMembers() {
+function openUrgeDialog() {
   if (!selectedGroupId.value) return;
-  await ElMessageBox.confirm(
-    "机器人会在群内发送催刀消息，确定发送吗？",
-    "发送催刀",
-    {
-      type: "warning",
-    }
-  );
+  urgeMention.value = false;
+  urgeDialogGroup.value = selectedGroupId.value;
+}
+
+function updateUrgeDialog(visible: boolean) {
+  if (!visible && actionLoading.value !== "urge") urgeDialogGroup.value = null;
+}
+
+async function urgeMembers() {
+  const groupId = urgeDialogGroup.value;
+  if (!groupId || actionLoading.value === "urge") return;
   actionLoading.value = "urge";
   try {
     const response = await axios.post(
-      get_group_urge_api(selectedGroupId.value),
+      get_group_urge_api(groupId),
       undefined,
-      { withCredentials: true }
+      { withCredentials: true, params: urgeMention.value ? { mention: true } : {} }
     );
     show_notice(response.data.message, "success");
+    urgeDialogGroup.value = null;
   } catch (error) {
     handleError(error, "催刀失败");
   } finally {
@@ -1040,7 +1047,7 @@ onBeforeUnmount(() => {
                     plain
                     :disabled="!operations.can_operate"
                     :loading="actionLoading === 'urge'"
-                    @click="urgeMembers"
+                    @click="openUrgeDialog"
                     >发送催刀</el-button
                   ><el-button
                     type="danger"
@@ -1286,6 +1293,22 @@ onBeforeUnmount(() => {
         <el-button type="primary" :loading="linkEditor?.saving"
           :disabled="!linkEditor?.options || (!linkEditor.add.length && !linkEditor.remove.length)"
           @click="saveMemberLinks">保存关联</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog
+      :model-value="urgeDialogGroup !== null" title="发送催刀" width="min(420px, 94vw)"
+      :close-on-click-modal="actionLoading !== 'urge'"
+      :close-on-press-escape="actionLoading !== 'urge'"
+      :show-close="actionLoading !== 'urge'"
+      @update:model-value="updateUrgeDialog"
+    >
+      <p>默认只发送催刀统计，不 @ 群成员。</p>
+      <el-checkbox v-model="urgeMention" class="urge-option" :disabled="actionLoading === 'urge'">
+        按会战进度 @ 群成员（符合条件时可能 @全体成员）
+      </el-checkbox>
+      <template #footer>
+        <el-button :disabled="actionLoading === 'urge'" @click="urgeDialogGroup = null">取消</el-button>
+        <el-button type="warning" :loading="actionLoading === 'urge'" @click="urgeMembers">确认发送</el-button>
       </template>
     </el-dialog>
     <FootInfo />
@@ -1803,6 +1826,10 @@ onBeforeUnmount(() => {
   > :nth-child(2):last-child {
     grid-column: 1 / -1;
   }
+}
+.urge-option {
+  height: auto;
+  white-space: normal;
 }
 .kpi-panel {
   grid-column: 1 / -1;
