@@ -94,7 +94,7 @@ onMounted(loadHome);
 <template>
   <div class="home-page" v-loading="loading">
     <section class="hero" aria-hidden="true">
-      <img src="../assets/img/head.jpg" alt="" />
+      <img src="../assets/img/head.webp" alt="" />
       <div class="hero-shade"></div>
     </section>
 

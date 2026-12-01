@@ -56,7 +56,7 @@ function change_route(path: string) {
           </el-menu-item>
         </el-menu>
       </el-main>
-      <img src="../assets/img/side2.jpg" class="menu-img" />
+      <img src="../assets/img/side2.webp" class="menu-img" />
     </el-container>
   </div>
 </template>

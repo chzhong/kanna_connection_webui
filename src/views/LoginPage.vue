@@ -131,7 +131,7 @@ function try_login(_username: string, _password: string) {
       .image {
         width: 100%;
         height: 100%;
-        background-image: url("../assets/img/login2.jpg");
+        background-image: url("../assets/img/login2.webp");
         background-size: cover;
         opacity: 0.8;
       }

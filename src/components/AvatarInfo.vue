@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import fallbackAvatar from "../assets/img/login2.jpg";
+import fallbackAvatar from "../assets/img/login2.webp";
 import { get_avatar_api } from "@/globals/api";
 
 const props = withDefaults(

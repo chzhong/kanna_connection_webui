@@ -37,3 +37,6 @@ pnpm-debug.log*
 # Vite-generated TypeScript declarations
 /auto-imports.d.ts
 /components.d.ts
+
+# Archive
+archive/res

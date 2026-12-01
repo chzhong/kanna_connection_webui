@@ -431,7 +431,7 @@ onMounted(loadUser);
 <template>
   <div class="account-page" v-loading="loading">
     <header class="account-cover">
-      <img src="../assets/img/user.jpg" alt="" />
+      <img src="../assets/img/user.webp" alt="" />
       <div class="cover-shade"></div>
     </header>
 

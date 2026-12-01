@@ -1340,7 +1340,7 @@ onBeforeUnmount(() => {
       rgb(53 63 111 / 68%) 48%,
       rgb(71 81 133 / 24%)
     ),
-    url("../assets/img/clan-hero.jpg") center 44% / cover;
+    url("../assets/img/clan-hero.webp") center 44% / cover;
   color: white;
   h1 {
     margin: 6px 0;
