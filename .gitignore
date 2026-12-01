@@ -1,16 +1,38 @@
-node_modules
+# Local editor and macOS files
+.vscode/
+.idea/
 .DS_Store
-dist*
-dist-ssr
+._*
+
+# Local configuration (keep the shared defaults and examples)
 *.local
+.env
+.env.*
+!.env.development
+!.env.example
+!.env.*.example
+
+# Dependencies, build and test outputs
+node_modules/
+/dist*/
+/.vite/
+/coverage/
+/playwright-report/
+/test-results/
+*.tsbuildinfo
 .eslintcache
 .stylelintcache
-src/assets/sprites/*.*
-!src/assets/sprites/.gitkeep
-public/icons
-.env
-%web%kanna_connection_webui/chat_history/history.sqlite
-.env.production
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Generated assets and local chat data
+/src/assets/sprites/*.*
+!/src/assets/sprites/.gitkeep
+/public/icons/
+/chat_history/history.sqlite
+/chat_history/history.sqlite-*
 
 # Vite-generated TypeScript declarations
 /auto-imports.d.ts

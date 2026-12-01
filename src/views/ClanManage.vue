@@ -9,7 +9,9 @@ import {
   Connection,
   DataAnalysis,
   Delete,
+  Location,
   Medal,
+  Menu as IconMenu,
   Operation,
   Refresh,
   Search,
@@ -332,6 +334,13 @@ async function setMemberRole(
   } finally {
     actionLoading.value = "";
   }
+}
+
+function memberRoleRestriction(member: ClanMemberInfo) {
+  if (!management.value?.can_manage_roles) return "仅经理及以上可变更权限";
+  if (member.role === "董事长") return "董事长身份由机器人配置决定";
+  if (member.role === "经理") return "经理身份由 QQ 群主身份决定";
+  return "QQ群管理员权限请在 QQ 群中调整";
 }
 
 async function startMonitor() {
@@ -679,9 +688,19 @@ onBeforeUnmount(() => {
 
       <section class="workspace" v-if="selectedGroupId">
         <div class="workspace-head">
-          <div>
+          <div class="workspace-heading">
             <span class="eyebrow">GROUP {{ selectedGroupId }}</span>
-            <h2>{{ currentGroup?.group_name }}</h2>
+            <div class="workspace-title-row">
+              <h2>{{ currentGroup?.group_name }}</h2>
+              <nav class="workspace-links" aria-label="当前公会页面">
+                <RouterLink :to="{ name: 'DashBoard', params: { group_id: selectedGroupId } }">
+                  <el-icon><Location /></el-icon>会战面板
+                </RouterLink>
+                <RouterLink :to="{ name: 'NoticeTable', params: { group_id: selectedGroupId } }">
+                  <el-icon><IconMenu /></el-icon>通知表格
+                </RouterLink>
+              </nav>
+            </div>
           </div>
           <div class="workspace-status">
             <el-tag :type="currentGroup?.bot_online ? 'success' : 'info'">{{
@@ -777,21 +796,14 @@ onBeforeUnmount(() => {
                   ><small v-else>{{
                     member.qq_role === "owner"
                       ? "QQ群主"
-                      : member.qq_role === "admin"
+                      : ["admin", "administrator"].includes(member.qq_role)
                       ? "QQ群管理员"
                       : "群成员"
                   }}</small>
                 </div>
-                <div
-                  class="member-actions"
-                  v-if="
-                    management.can_manage_roles &&
-                    member.role !== '董事长' &&
-                    member.role !== '经理'
-                  "
-                >
+                <div class="member-actions">
                   <el-button
-                    v-if="member.role === '员工'"
+                    v-if="management.can_manage_roles && member.role === '员工'"
                     type="success"
                     plain
                     :loading="actionLoading === `role-${member.user_id}`"
@@ -799,13 +811,18 @@ onBeforeUnmount(() => {
                     >提权为工头</el-button
                   >
                   <el-button
-                    v-else-if="member.delegated"
+                    v-else-if="management.can_manage_roles && member.role === '工头' && member.delegated"
                     type="warning"
                     plain
                     :loading="actionLoading === `role-${member.user_id}`"
                     @click="setMemberRole(member, 'employee')"
                     >恢复为员工</el-button
                   >
+                  <el-tooltip v-else :content="memberRoleRestriction(member)" placement="top">
+                    <span class="member-action-disabled" tabindex="0" :aria-label="memberRoleRestriction(member)">
+                      <el-button plain disabled>变更权限</el-button>
+                    </span>
+                  </el-tooltip>
                 </div>
               </article>
             </div>
@@ -881,7 +898,7 @@ onBeforeUnmount(() => {
                   v-if="operations.recovery_status_mode !== undefined && operations.recovery_detail_mode !== undefined"
                   class="recovery-notice-controls"
                 >
-                  <span>恢复监控后</span>
+                  <span class="monitor-control-label">恢复监控后</span>
                   <el-select
                     :model-value="operations.recovery_status_mode"
                     aria-label="恢复监控后：首领状态"
@@ -901,7 +918,7 @@ onBeforeUnmount(() => {
                 </div>
                 <div class="panel-actions monitor-actions">
                   <label v-if="operations.boss_notice_level !== undefined" class="boss-notice-control">
-                    <span>首领通报</span>
+                    <span class="monitor-control-label">首领通报</span>
                     <el-select
                       :model-value="operations.boss_notice_level"
                       aria-label="首领通报"
@@ -943,6 +960,7 @@ onBeforeUnmount(() => {
                 </div>
                 <div class="quick-actions">
                   <el-button
+                    class="quick-urge"
                     type="warning"
                     plain
                     :disabled="!operations.can_operate"
@@ -964,12 +982,6 @@ onBeforeUnmount(() => {
                     :loading="actionLoading === 'clear-challenges'"
                     @click="clearChallenges"
                     >清空正在挑战记录</el-button
-                  ><el-button
-                    @click="router.push(`/${selectedGroupId}/noticetable`)"
-                    >查看通知表</el-button
-                  ><el-button
-                    @click="router.push(`/${selectedGroupId}/dashboard`)"
-                    >返回实时面板</el-button
                   >
                 </div>
               </section>
@@ -1356,12 +1368,48 @@ onBeforeUnmount(() => {
   gap: 20px;
   padding: 24px 28px 18px;
   h2 {
-    margin: 5px 0 0;
+    margin: 0;
     font-size: 25px;
+    overflow-wrap: anywhere;
+  }
+}
+.workspace-heading {
+  min-width: 0;
+}
+.workspace-title-row,
+.workspace-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.workspace-title-row {
+  gap: 8px 14px;
+  margin-top: 5px;
+}
+.workspace-links {
+  gap: 8px;
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 9px;
+    border: 1px solid #e0e6fb;
+    border-radius: 8px;
+    color: #536bd1;
+    background: #f6f8ff;
+    font-size: 13px;
+    text-decoration: none;
+    white-space: nowrap;
+    &:hover {
+      border-color: #adbaef;
+      background: #edf1ff;
+    }
   }
 }
 .workspace-status {
   display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 8px;
 }
 .workspace-tabs {
@@ -1425,7 +1473,7 @@ onBeforeUnmount(() => {
 }
 .member-card {
   display: grid;
-  grid-template-columns: 54px minmax(180px, 1fr) 150px 110px auto;
+  grid-template-columns: 54px minmax(0, 1fr) 150px 110px 112px;
   align-items: center;
   gap: 15px;
   padding: 14px 16px;
@@ -1435,6 +1483,7 @@ onBeforeUnmount(() => {
 }
 .member-main {
   min-width: 0;
+  overflow-wrap: anywhere;
   strong,
   small,
   span {
@@ -1470,6 +1519,17 @@ onBeforeUnmount(() => {
   small {
     color: #999fb0;
   }
+}
+.member-actions {
+  display: flex;
+  justify-content: flex-end;
+  .el-button {
+    width: 104px;
+  }
+}
+.member-action-disabled {
+  display: inline-flex;
+  cursor: not-allowed;
 }
 .metric-strip {
   display: grid;
@@ -1534,6 +1594,9 @@ onBeforeUnmount(() => {
 .monitor-panel > .el-select {
   width: 100%;
 }
+.monitor-panel {
+  --monitor-label-width: 5em;
+}
 .monitor-facts {
   justify-content: space-between;
   gap: 8px;
@@ -1548,7 +1611,7 @@ onBeforeUnmount(() => {
 }
 .recovery-notice-controls {
   display: grid;
-  grid-template-columns: auto repeat(2, minmax(0, 1fr));
+  grid-template-columns: var(--monitor-label-width) repeat(2, minmax(0, 1fr));
   align-items: center;
   gap: 8px;
   margin-bottom: 12px;
@@ -1557,7 +1620,10 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 700px) {
   .recovery-notice-controls {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: var(--monitor-label-width) minmax(0, 1fr);
+    > .el-select:last-child {
+      grid-column: 2;
+    }
   }
 }
 .panel-actions {
@@ -1577,13 +1643,14 @@ onBeforeUnmount(() => {
   gap: 8px;
   color: #697187;
   font-size: 12px;
-  > span {
-    flex-shrink: 0;
-  }
   .el-select {
     width: 156px;
     min-width: 0;
   }
+}
+.monitor-control-label {
+  flex: 0 0 var(--monitor-label-width);
+  white-space: nowrap;
 }
 .quick-actions {
   display: grid;
@@ -1591,6 +1658,10 @@ onBeforeUnmount(() => {
   gap: 10px;
   .el-button {
     margin: 0;
+  }
+  .quick-urge,
+  > :nth-child(2):last-child {
+    grid-column: 1 / -1;
   }
 }
 .kpi-panel {
@@ -1778,13 +1849,10 @@ onBeforeUnmount(() => {
     margin-right: 0;
   }
   .member-card {
-    grid-template-columns: 54px 1fr auto;
+    grid-template-columns: 54px minmax(0, 1fr) 110px 112px;
   }
   .member-battle {
     display: none;
-  }
-  .member-actions {
-    grid-column: 2 / -1;
   }
   .operation-grid,
   .analytics-grid,
@@ -1808,7 +1876,6 @@ onBeforeUnmount(() => {
     align-items: flex-start;
     flex-direction: column;
   }
-  .workspace-status,
   .workspace-tabs {
     overflow-x: auto;
   }
@@ -1819,11 +1886,17 @@ onBeforeUnmount(() => {
     width: 100%;
   }
   .member-card {
-    grid-template-columns: 48px 1fr;
+    grid-template-columns: 48px minmax(0, 1fr) 104px;
+    column-gap: 10px;
   }
-  .member-role,
-  .member-actions {
+  .member-main {
+    grid-column: 2 / -1;
+  }
+  .member-role {
     grid-column: 2;
+  }
+  .member-actions {
+    grid-column: 3;
   }
   .metric-strip {
     grid-template-columns: 1fr 1fr;

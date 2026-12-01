@@ -23,6 +23,8 @@ const route = useRoute();
 const router = useRouter();
 const group_id = route.params.group_id as string;
 const notice_type = ref(0);
+const bossColumnWidth = 128;
+const actionColumnWidth = 100;
 const clearingChallenge = ref<string | null>(null);
 const challengeTime = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai",
@@ -195,7 +197,7 @@ initEventSource();
     <el-main class="notice-main">
       <HeaderMenu :priority="data.priority"></HeaderMenu>
       <el-scrollbar class="notice-scrollbar">
-        <el-card>
+        <el-card class="notice-card">
           <template #header>
             <div style="justify-content: space-between; display: flex">
               <span class="font-style">{{ table_name }}</span>
@@ -214,12 +216,13 @@ initEventSource();
           </template>
           <el-table
             :data="table_data"
-            table-layout="auto"
-            style="width: 100%"
+            class="notice-grid-table"
             :border="true"
+            empty-text="暂无数据"
           >
             <el-table-column
               label="BOSS"
+              :width="bossColumnWidth"
               sortable
               prop="boss"
               :filters="[
@@ -241,7 +244,7 @@ initEventSource();
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="玩家">
+            <el-table-column label="玩家" width="140">
               <template #default="scope">
                 <!--el-tag effect="dark">{{ scope.row.name }}</!--el-tag-->
                 <el-tag>
@@ -264,14 +267,14 @@ initEventSource();
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="时间" sortable prop="date">
+            <el-table-column label="时间" width="170" sortable prop="date">
               <template #default="scope">
                 <div>
                   <span>{{ format_date(scope.row.time) }}</span>
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="操作">
+            <el-table-column label="操作" :width="actionColumnWidth">
               <template #default="scope">
                 <el-button
                   size="small"
@@ -283,27 +286,34 @@ initEventSource();
             </el-table-column>
           </el-table>
         </el-card>
-        <el-card v-if="data.challenges" class="challenge-card">
+        <el-card v-if="data.challenges" class="notice-card challenge-card">
           <template #header>
             <span class="font-style">正在挑战</span>
             <span class="challenge-hint">
               游戏只提供挑战人数，不显示玩家身份。清除记录不等于报 SL。
             </span>
           </template>
-          <el-table :data="data.challenges" row-key="id" border empty-text="暂无正在挑战的记录">
-            <el-table-column label="挑战目标">
+          <el-table
+            :data="data.challenges"
+            class="notice-grid-table"
+            row-key="id"
+            border
+            empty-text="暂无数据"
+          >
+            <el-table-column label="BOSS" :width="bossColumnWidth">
               <template #default="{ row }">
-                <el-tag>{{ row.lap }} 周目 {{ row.boss }} 王</el-tag>
+                <el-tag effect="dark">{{ row.boss }}王{{ row.lap }}周目</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="进刀时间（北京时间）" min-width="165">
+            <el-table-column label="进刀时间" min-width="165">
               <template #default="{ row }">
                 {{ challengeTime.format(row.time * 1000) }}
               </template>
             </el-table-column>
-            <el-table-column v-if="data.can_clear_challenges" label="操作" width="100">
+            <el-table-column label="操作" :width="actionColumnWidth">
               <template #default="{ row }">
                 <el-button
+                  v-if="data.can_clear_challenges"
                   size="small"
                   type="danger"
                   plain
@@ -311,6 +321,7 @@ initEventSource();
                   :loading="clearingChallenge === row.id"
                   @click="clearChallenge(row)"
                 >清除</el-button>
+                <span v-else>—</span>
               </template>
             </el-table-column>
           </el-table>
@@ -329,6 +340,13 @@ initEventSource();
 .notice-scrollbar {
   padding: 20px;
   height: calc(100vh - 115px);
+}
+.notice-card :deep(.el-card__body) {
+  overflow-x: auto;
+}
+.notice-grid-table {
+  width: 100%;
+  min-width: 620px;
 }
 .challenge-card {
   margin-top: 16px;
